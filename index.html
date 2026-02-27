@@ -1,0 +1,267 @@
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+canvas.width = 1200;
+canvas.height = 600;
+
+const gravity = 0.4;
+const ground = canvas.height - 80;
+
+let gameState = "menu"; // menu, countdown, playing, goal, pause
+let timer = 300;
+let countdown = 3;
+let lastTime = 0;
+
+let scorePlayer = 0;
+let scoreBot = 0;
+
+let shake = 0;
+
+function createCar(x, color) {
+  return {
+    x, y: ground - 30,
+    w: 70, h: 35,
+    vx: 0, vy: 0,
+    grounded: true,
+    boost: 100,
+    color,
+    angle: 0
+  };
+}
+
+let player = createCar(200, "#00f7ff");
+let bot = createCar(940, "#ff3131");
+
+let ball = {
+  x: canvas.width/2,
+  y: 200,
+  r: 20,
+  vx: 0,
+  vy: 0
+};
+
+let keys = {};
+document.addEventListener("keydown", e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === "Escape" && gameState === "playing")
+    gameState = "pause";
+});
+document.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+function resetPositions() {
+  player = createCar(200, "#00f7ff");
+  bot = createCar(940, "#ff3131");
+  ball.x = canvas.width/2;
+  ball.y = 200;
+  ball.vx = 0;
+  ball.vy = 0;
+}
+
+function startMatch() {
+  timer = 300;
+  scorePlayer = 0;
+  scoreBot = 0;
+  countdown = 3;
+  resetPositions();
+  gameState = "countdown";
+}
+
+function updateCar(car, isBot=false) {
+  if (!isBot) {
+    if (keys["a"]) car.vx -= 0.6;
+    if (keys["d"]) car.vx += 0.6;
+
+    if (keys["shift"] && car.boost > 0) {
+      car.vx += (keys["d"] ? 1 : -1);
+      car.boost -= 1;
+    }
+
+    if (keys["w"] && car.grounded) {
+      car.vy = -10;
+      car.grounded = false;
+    }
+  } else {
+    let dx = ball.x - car.x;
+    if (dx > 10) car.vx += 0.5;
+    if (dx < -10) car.vx -= 0.5;
+
+    if (ball.y < 300 && car.grounded) {
+      car.vy = -9;
+      car.grounded = false;
+    }
+  }
+
+  car.vy += gravity;
+  car.x += car.vx;
+  car.y += car.vy;
+  car.vx *= 0.98;
+
+  if (car.y > ground - car.h) {
+    car.y = ground - car.h;
+    car.vy = 0;
+    car.grounded = true;
+  }
+
+  if (car.x < 0) car.x = 0;
+  if (car.x > canvas.width - car.w) car.x = canvas.width - car.w;
+}
+
+function updateBall() {
+  ball.vy += gravity;
+  ball.x += ball.vx;
+  ball.y += ball.vy;
+  ball.vx *= 0.995;
+
+  if (ball.y > ground - ball.r) {
+    ball.y = ground - ball.r;
+    ball.vy *= -0.8;
+  }
+
+  if (ball.x < 0) goal("bot");
+  if (ball.x > canvas.width) goal("player");
+}
+
+function goal(side) {
+  if (side === "player") scorePlayer++;
+  else scoreBot++;
+
+  shake = 20;
+  gameState = "goal";
+  setTimeout(() => {
+    resetPositions();
+    countdown = 3;
+    gameState = "countdown";
+  }, 2000);
+}
+
+function collision(car) {
+  let dx = ball.x - (car.x + car.w/2);
+  let dy = ball.y - (car.y + car.h/2);
+  let dist = Math.sqrt(dx*dx + dy*dy);
+
+  if (dist < ball.r + 30) {
+    ball.vx = dx * 0.25 + car.vx;
+    ball.vy = dy * 0.25 + car.vy;
+    shake = 5;
+  }
+}
+
+function drawArena() {
+  ctx.fillStyle = "#0f1a2b";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.strokeStyle = "#00f7ff";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(0, ground, canvas.width, 5);
+
+  ctx.strokeStyle = "#ffffff22";
+  ctx.beginPath();
+  ctx.moveTo(canvas.width/2, 0);
+  ctx.lineTo(canvas.width/2, canvas.height);
+  ctx.stroke();
+}
+
+function drawUI() {
+  ctx.fillStyle="white";
+  ctx.font="30px Arial";
+  ctx.fillText(scorePlayer + " - " + scoreBot, canvas.width/2 - 40, 40);
+
+  ctx.fillText(formatTime(timer), canvas.width/2 - 35, 75);
+
+  ctx.fillStyle="#00f7ff";
+  ctx.fillRect(20, canvas.height-30, player.boost*2, 15);
+  ctx.strokeStyle="white";
+  ctx.strokeRect(20, canvas.height-30, 200, 15);
+}
+
+function formatTime(t){
+  let m = Math.floor(t/60);
+  let s = t%60;
+  if(s<10)s="0"+s;
+  return m+":"+s;
+}
+
+function drawMenu() {
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  ctx.font="60px Arial";
+  ctx.fillText("Pocket League", canvas.width/2-220, 200);
+
+  ctx.font="30px Arial";
+  ctx.fillText("Press ENTER to Play", canvas.width/2-140, 300);
+}
+
+function drawCountdown() {
+  ctx.fillStyle="white";
+  ctx.font="100px Arial";
+  ctx.fillText(countdown>0?countdown:"GO!", canvas.width/2-40, canvas.height/2);
+}
+
+document.addEventListener("keydown", e=>{
+  if(gameState==="menu" && e.key==="Enter") startMatch();
+  if(gameState==="pause" && e.key==="Escape") gameState="playing";
+});
+
+function gameLoop(timestamp){
+  let delta = (timestamp - lastTime)/1000;
+  lastTime = timestamp;
+
+  if(shake>0){
+    ctx.setTransform(1,0,0,1,Math.random()*shake-shake/2,Math.random()*shake-shake/2);
+    shake--;
+  } else ctx.setTransform(1,0,0,1,0,0);
+
+  if(gameState==="menu"){
+    drawMenu();
+  }
+
+  if(gameState==="countdown"){
+    drawArena();
+    drawCountdown();
+    countdown -= delta;
+    if(countdown<=0){
+      gameState="playing";
+    }
+  }
+
+  if(gameState==="playing"){
+    timer -= delta;
+    if(timer<=0) gameState="menu";
+
+    updateCar(player);
+    updateCar(bot,true);
+    updateBall();
+    collision(player);
+    collision(bot);
+
+    drawArena();
+    drawUI();
+
+    ctx.fillStyle="orange";
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle=player.color;
+    ctx.fillRect(player.x, player.y, player.w, player.h);
+
+    ctx.fillStyle=bot.color;
+    ctx.fillRect(bot.x, bot.y, bot.w, bot.h);
+  }
+
+  if(gameState==="pause"){
+    ctx.fillStyle="rgba(0,0,0,0.7)";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle="white";
+    ctx.font="60px Arial";
+    ctx.fillText("PAUSED", canvas.width/2-100, canvas.height/2);
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
